@@ -1,168 +1,159 @@
 #include "Drawings.h"
 #include "Images.h"
-#include <Adafruit_GFX.h>
-#include <Adafruit_SSD1306.h>
+#include <U8g2lib.h>
 
-// Access the display object defined in the main file
-extern Adafruit_SSD1306 display;
+// Access the u8g2 object defined in your main file
+// Assuming the object is named 'u8g2'
+extern U8G2_SSD1306_128X64_NONAME_1_HW_I2C u8g2;
 
 void renderNPN(int x, int y) {
-    display.fillRect(x+6, y+8, 2, 16, SSD1306_WHITE); // Base
-    display.drawLine(x, y+16, x+6, y+16, SSD1306_WHITE); // Pin
-    display.drawLine(x+8, y+11, x+20, y+5, SSD1306_WHITE); // Coll
-    display.drawLine(x+20, y+5, x+20, y, SSD1306_WHITE);
-    display.drawLine(x+8, y+21, x+20, y+27, SSD1306_WHITE); // Emit
-    display.drawLine(x+20, y+27, x+20, y+32, SSD1306_WHITE);
+    u8g2.drawBox(x+6, y+8, 2, 16); // Base (fillRect -> drawBox)
+    u8g2.drawLine(x, y+16, x+6, y+16); // Pin
+    u8g2.drawLine(x+8, y+11, x+20, y+5); // Coll
+    u8g2.drawLine(x+20, y+5, x+20, y);
+    u8g2.drawLine(x+8, y+21, x+20, y+27); // Emit
+    u8g2.drawLine(x+20, y+27, x+20, y+32);
     // Arrow Out
-    display.drawLine(x+20, y+27, x+14, y+26, SSD1306_WHITE);
-    display.drawLine(x+20, y+27, x+17, y+21, SSD1306_WHITE);
-    // Labels
-    display.setTextSize(1);
-    display.setCursor(x, y+6);   display.print(F("B"));
-    display.setCursor(x+24, y);  display.print(F("C"));
-    display.setCursor(x+24, y+26); display.print(F("E"));
+    u8g2.drawLine(x+20, y+27, x+14, y+26);
+    u8g2.drawLine(x+20, y+27, x+17, y+21);
+    
+    // Labels (U8g2 uses drawStr, coordinates are baseline-based)
+    u8g2.setFont(u8g2_font_5x8_tf);
+    u8g2.drawStr(x, y+6, "B");
+    u8g2.drawStr(x+24, y+8, "C");
+    u8g2.drawStr(x+24, y+32, "E");
 }
 
 void renderPNP(int x, int y) {
-    display.fillRect(x+6, y+8, 2, 16, SSD1306_WHITE); 
-    display.drawLine(x, y+16, x+6, y+16, SSD1306_WHITE);
-    display.drawLine(x+8, y+11, x+20, y+5, SSD1306_WHITE);
-    display.drawLine(x+20, y+5, x+20, y, SSD1306_WHITE);
-    display.drawLine(x+8, y+21, x+20, y+27, SSD1306_WHITE); 
-    display.drawLine(x+20, y+27, x+20, y+32, SSD1306_WHITE);
+    u8g2.drawBox(x+6, y+8, 2, 16); 
+    u8g2.drawLine(x, y+16, x+6, y+16);
+    u8g2.drawLine(x+8, y+11, x+20, y+5);
+    u8g2.drawLine(x+20, y+5, x+20, y);
+    u8g2.drawLine(x+8, y+21, x+20, y+27); 
+    u8g2.drawLine(x+20, y+27, x+20, y+32);
     // Arrow In
-    display.drawLine(x+8, y+21, x+14, y+22, SSD1306_WHITE);
-    display.drawLine(x+8, y+21, x+11, y+27, SSD1306_WHITE);
-    // Labels
-    display.setTextSize(1);
-    display.setCursor(x, y+6);   display.print(F("B"));
-    display.setCursor(x+24, y);  display.print(F("C"));
-    display.setCursor(x+24, y+26); display.print(F("E"));
+    u8g2.drawLine(x+8, y+21, x+14, y+22);
+    u8g2.drawLine(x+8, y+21, x+11, y+27);
+    
+    u8g2.setFont(u8g2_font_5x8_tf);
+    u8g2.drawStr(x, y+6, "B");
+    u8g2.drawStr(x+24, y+8, "C");
+    u8g2.drawStr(x+24, y+32, "E");
 }
 
 void renderNMOS(int x, int y) {
-    display.drawLine(x+8, y+6, x+8, y+26, SSD1306_WHITE);  // Gate
-    display.drawLine(x, y+16, x+8, y+16, SSD1306_WHITE);   
-    display.drawLine(x+12, y+6,  x+12, y+10, SSD1306_WHITE); // Channel
-    display.drawLine(x+12, y+14, x+12, y+18, SSD1306_WHITE); 
-    display.drawLine(x+12, y+22, x+12, y+26, SSD1306_WHITE); 
-    display.drawLine(x+12, y+6,  x+22, y+6,  SSD1306_WHITE); // Connections
-    display.drawLine(x+22, y+6,  x+22, y,    SSD1306_WHITE); 
-    display.drawLine(x+12, y+26, x+22, y+26, SSD1306_WHITE); 
-    display.drawLine(x+22, y+26, x+22, y+32, SSD1306_WHITE); 
-    display.drawLine(x+12, y+16, x+22, y+16, SSD1306_WHITE); // Body
-    display.drawLine(x+22, y+16, x+22, y+26, SSD1306_WHITE); 
+    u8g2.drawLine(x+8, y+6, x+8, y+26);  // Gate
+    u8g2.drawLine(x, y+16, x+8, y+16);   
+    u8g2.drawLine(x+12, y+6,  x+12, y+10); // Channel
+    u8g2.drawLine(x+12, y+14, x+12, y+18); 
+    u8g2.drawLine(x+12, y+22, x+12, y+26); 
+    u8g2.drawLine(x+12, y+6,  x+22, y+6); // Connections
+    u8g2.drawLine(x+22, y+6,  x+22, y); 
+    u8g2.drawLine(x+12, y+26, x+22, y+26); 
+    u8g2.drawLine(x+22, y+26, x+22, y+32); 
+    u8g2.drawLine(x+12, y+16, x+22, y+16); // Body
+    u8g2.drawLine(x+22, y+16, x+22, y+26); 
     // Arrow Left
-    display.drawLine(x+12, y+16, x+15, y+13, SSD1306_WHITE);
-    display.drawLine(x+12, y+16, x+15, y+19, SSD1306_WHITE);
-    // Labels
-    display.setTextSize(1);
-    display.setCursor(x, y+6);   display.print(F("G"));
-    display.setCursor(x+24, y);  display.print(F("D"));
-    display.setCursor(x+24, y+26); display.print(F("S"));
+    u8g2.drawLine(x+12, y+16, x+15, y+13);
+    u8g2.drawLine(x+12, y+16, x+15, y+19);
+    
+    u8g2.setFont(u8g2_font_5x8_tf);
+    u8g2.drawStr(x, y+6, "G");
+    u8g2.drawStr(x+24, y+8, "D");
+    u8g2.drawStr(x+24, y+32, "S");
 }
 
 void renderPMOS(int x, int y) {
-    display.drawLine(x+8, y+6, x+8, y+26, SSD1306_WHITE);
-    display.drawLine(x, y+16, x+8, y+16, SSD1306_WHITE);
-    display.drawLine(x+12, y+6,  x+12, y+10, SSD1306_WHITE);
-    display.drawLine(x+12, y+14, x+12, y+18, SSD1306_WHITE);
-    display.drawLine(x+12, y+22, x+12, y+26, SSD1306_WHITE);
-    display.drawLine(x+12, y+6,  x+22, y+6,  SSD1306_WHITE);
-    display.drawLine(x+22, y+6,  x+22, y,    SSD1306_WHITE);
-    display.drawLine(x+12, y+26, x+22, y+26, SSD1306_WHITE);
-    display.drawLine(x+22, y+26, x+22, y+32, SSD1306_WHITE);
-    display.drawLine(x+12, y+16, x+22, y+16, SSD1306_WHITE);
-    display.drawLine(x+22, y+16, x+22, y+26, SSD1306_WHITE);
+    u8g2.drawLine(x+8, y+6, x+8, y+26);
+    u8g2.drawLine(x, y+16, x+8, y+16);
+    u8g2.drawLine(x+12, y+6,  x+12, y+10);
+    u8g2.drawLine(x+12, y+14, x+12, y+18);
+    u8g2.drawLine(x+12, y+22, x+12, y+26);
+    u8g2.drawLine(x+12, y+6,  x+22, y+6);
+    u8g2.drawLine(x+22, y+6,  x+22, y);
+    u8g2.drawLine(x+12, y+26, x+22, y+26);
+    u8g2.drawLine(x+22, y+26, x+22, y+32);
+    u8g2.drawLine(x+12, y+16, x+22, y+16);
+    u8g2.drawLine(x+22, y+16, x+22, y+26);
     // Arrow Right
-    display.drawLine(x+16, y+16, x+13, y+13, SSD1306_WHITE);
-    display.drawLine(x+16, y+16, x+13, y+19, SSD1306_WHITE);
-    display.drawLine(x+12, y+16, x+16, y+16, SSD1306_WHITE);
-    // Labels
-    display.setTextSize(1);
-    display.setCursor(x, y+6);   display.print(F("G"));
-    display.setCursor(x+24, y);  display.print(F("D"));
-    display.setCursor(x+24, y+26); display.print(F("S"));
+    u8g2.drawLine(x+16, y+16, x+13, y+13);
+    u8g2.drawLine(x+16, y+16, x+13, y+19);
+    u8g2.drawLine(x+12, y+16, x+16, y+16);
+    
+    u8g2.setFont(u8g2_font_5x8_tf);
+    u8g2.drawStr(x, y+6, "G");
+    u8g2.drawStr(x+24, y+8, "D");
+    u8g2.drawStr(x+24, y+32, "S");
 }
 
 void renderResistor(int x, int y) {
-    display.drawLine(x, y+16, x+4, y+16, SSD1306_WHITE); 
-    display.drawLine(x+4, y+16, x+8, y+8, SSD1306_WHITE);  
-    display.drawLine(x+8, y+8, x+12, y+24, SSD1306_WHITE); 
-    display.drawLine(x+12, y+24, x+16, y+8, SSD1306_WHITE); 
-    display.drawLine(x+16, y+8, x+20, y+24, SSD1306_WHITE); 
-    display.drawLine(x+20, y+24, x+24, y+8, SSD1306_WHITE); 
-    display.drawLine(x+24, y+8, x+28, y+16, SSD1306_WHITE); 
-    display.drawLine(x+28, y+16, x+32, y+16, SSD1306_WHITE); 
+    u8g2.drawLine(x, y+16, x+4, y+16); 
+    u8g2.drawLine(x+4, y+16, x+8, y+8);  
+    u8g2.drawLine(x+8, y+8, x+12, y+24); 
+    u8g2.drawLine(x+12, y+24, x+16, y+8); 
+    u8g2.drawLine(x+16, y+8, x+20, y+24); 
+    u8g2.drawLine(x+20, y+24, x+24, y+8); 
+    u8g2.drawLine(x+24, y+8, x+28, y+16); 
+    u8g2.drawLine(x+28, y+16, x+32, y+16); 
 }
 
 void renderCeramicCap(int x, int y) {
-    display.drawLine(x, y+16, x+12, y+16, SSD1306_WHITE); 
-    display.drawLine(x+12, y+6, x+12, y+26, SSD1306_WHITE); 
-    display.drawLine(x+16, y+6, x+16, y+26, SSD1306_WHITE); 
-    display.drawLine(x+16, y+16, x+28, y+16, SSD1306_WHITE); 
+    u8g2.drawLine(x, y+16, x+12, y+16); 
+    u8g2.drawLine(x+12, y+6, x+12, y+26); 
+    u8g2.drawLine(x+16, y+6, x+16, y+26); 
+    u8g2.drawLine(x+16, y+16, x+28, y+16); 
 }
 
 void renderPolarizedCap(int x, int y) {
-    display.drawLine(x+10, y+6, x+10, y+26, SSD1306_WHITE); 
-    display.drawLine(x, y+16, x+10, y+16, SSD1306_WHITE); 
-    display.drawLine(x+14, y+6,  x+17, y+11, SSD1306_WHITE); 
-    display.drawLine(x+17, y+11, x+17, y+21, SSD1306_WHITE); 
-    display.drawLine(x+17, y+21, x+14, y+26, SSD1306_WHITE); 
-    display.drawLine(x+17, y+16, x+32, y+16, SSD1306_WHITE); 
-    display.drawLine(x+4, y+8, x+8, y+8, SSD1306_WHITE); // +
-    display.drawLine(x+6, y+6, x+6, y+10, SSD1306_WHITE);
+    u8g2.drawLine(x+10, y+6, x+10, y+26); 
+    u8g2.drawLine(x, y+16, x+10, y+16); 
+    u8g2.drawLine(x+14, y+6,  x+17, y+11); 
+    u8g2.drawLine(x+17, y+11, x+17, y+21); 
+    u8g2.drawLine(x+17, y+21, x+14, y+26); 
+    u8g2.drawLine(x+17, y+16, x+32, y+16); 
+    u8g2.drawLine(x+4, y+8, x+8, y+8); // +
+    u8g2.drawLine(x+6, y+6, x+6, y+10);
 }
 
 void renderInductor(int x, int y) {
-    display.drawLine(x, y+20, x+4, y+20, SSD1306_WHITE);
-    // Arc 1
-    display.drawLine(x+4, y+20, x+6, y+12, SSD1306_WHITE);
-    display.drawLine(x+6, y+12, x+10, y+12, SSD1306_WHITE);
-    display.drawLine(x+10, y+12, x+12, y+20, SSD1306_WHITE);
-    // Arc 2
-    display.drawLine(x+12, y+20, x+14, y+12, SSD1306_WHITE);
-    display.drawLine(x+14, y+12, x+18, y+12, SSD1306_WHITE);
-    display.drawLine(x+18, y+12, x+20, y+20, SSD1306_WHITE);
-    // Arc 3
-    display.drawLine(x+20, y+20, x+22, y+12, SSD1306_WHITE);
-    display.drawLine(x+22, y+12, x+26, y+12, SSD1306_WHITE);
-    display.drawLine(x+26, y+12, x+28, y+20, SSD1306_WHITE);
-    display.drawLine(x+28, y+20, x+32, y+20, SSD1306_WHITE);
+    u8g2.drawLine(x, y+20, x+4, y+20);
+    u8g2.drawLine(x+4, y+20, x+6, y+12);
+    u8g2.drawLine(x+6, y+12, x+10, y+12);
+    u8g2.drawLine(x+10, y+12, x+12, y+20);
+    u8g2.drawLine(x+12, y+20, x+14, y+12);
+    u8g2.drawLine(x+14, y+12, x+18, y+12);
+    u8g2.drawLine(x+18, y+12, x+20, y+20);
+    u8g2.drawLine(x+20, y+20, x+22, y+12);
+    u8g2.drawLine(x+22, y+12, x+26, y+12);
+    u8g2.drawLine(x+26, y+12, x+28, y+20);
+    u8g2.drawLine(x+28, y+20, x+32, y+20);
 }
 
 void renderDiode(int x, int y) {
-    display.drawBitmap(x, y, icon_diode, 32, 32, SSD1306_WHITE);
+    // Note: ensure icon_diode is formatted for U8g2 (XBM format is preferred)
+    u8g2.drawBitmap(x, y, 4, 32, icon_diode); 
 }
 
-// 0=Sine, 1=Square, 2=Triangle
 void renderWaveform(int x, int y, int type) {
-    // Box frame
-    display.drawRect(x, y, 24, 20, SSD1306_WHITE);
-    
-    int yMid = y + 10;
-    
-    if (type == 1) { // Square Wave
-        display.drawLine(x+2, yMid, x+2, y+4, SSD1306_WHITE);     // Up
-        display.drawLine(x+2, y+4, x+10, y+4, SSD1306_WHITE);     // Top
-        display.drawLine(x+10, y+4, x+10, y+16, SSD1306_WHITE);   // Down
-        display.drawLine(x+10, y+16, x+18, y+16, SSD1306_WHITE);  // Bottom
-        display.drawLine(x+18, y+16, x+18, y+4, SSD1306_WHITE);   // Up
-        display.drawLine(x+18, y+4, x+22, y+4, SSD1306_WHITE);    // Top
-    } 
-    else if (type == 2) { // Triangle Wave
-        display.drawLine(x+2, yMid, x+7, y+4, SSD1306_WHITE);     // Up
-        display.drawLine(x+7, y+4, x+12, yMid, SSD1306_WHITE);    // Down
-        display.drawLine(x+12, yMid, x+17, y+16, SSD1306_WHITE);  // Down
-        display.drawLine(x+17, y+16, x+22, yMid, SSD1306_WHITE);  // Up
-    }
-    else { // Sine Wave (Approximate with lines)
-        display.drawPixel(x+2, yMid, SSD1306_WHITE);
-        display.drawLine(x+3, yMid-2, x+5, yMid-5, SSD1306_WHITE); // Up slope
-        display.drawLine(x+6, yMid-5, x+8, yMid-2, SSD1306_WHITE); // Peak down
-        display.drawLine(x+9, yMid, x+11, yMid+3, SSD1306_WHITE);  // Cross zero
-        display.drawLine(x+12, yMid+3, x+14, yMid+5, SSD1306_WHITE); // Low
-        display.drawLine(x+15, yMid+5, x+17, yMid+2, SSD1306_WHITE); // Up slope
-        display.drawPixel(x+18, yMid, SSD1306_WHITE);
-    }
+  u8g2.drawFrame(x, y, 24, 16); 
+  int m = y + 8; 
+  if (type == 0) { // Sine
+    u8g2.drawPixel(x+2, m); u8g2.drawPixel(x+4, m-3);
+    u8g2.drawPixel(x+6, m-5); u8g2.drawPixel(x+8, m-3);
+    u8g2.drawPixel(x+10, m); u8g2.drawPixel(x+12, m+3);
+    u8g2.drawPixel(x+14, m+5); u8g2.drawPixel(x+16, m+3);
+    u8g2.drawPixel(x+18, m);
+  } 
+  else if (type == 1) { // Square
+    u8g2.drawLine(x+4, m+4, x+4, m-4);
+    u8g2.drawLine(x+4, m-4, x+12, m-4);
+    u8g2.drawLine(x+12, m-4, x+12, m+4);
+    u8g2.drawLine(x+12, m+4, x+20, m+4);
+  } 
+  else { // Triangle
+    u8g2.drawLine(x+2, m+4, x+8, m-4);
+    u8g2.drawLine(x+8, m-4, x+14, m+4);
+    u8g2.drawLine(x+14, m+4, x+20, m-4);
+  }
 }
+

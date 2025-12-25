@@ -2,33 +2,31 @@
 #define UI_H
 
 #include <Arduino.h>
-#include <Adafruit_GFX.h>
-#include <Adafruit_SSD1306.h>
+#include <U8g2lib.h>
 
-// External reference to the display object defined in the .ino
-extern Adafruit_SSD1306 display;
-extern bool configSound;
+extern U8G2_SSD1306_128X64_NONAME_1_HW_I2C u8g2;
 
-// --- BOOT & HOME ---
-void drawBootScreen();
+// Header / Status
+void drawStatusBar(int battery, const char* title);
+void drawBootScreen(); // Ensure this is here
+
+// Main Screens
 void drawHomeScreen(int battery, int holdProgress);
-
-// --- TESTER SCREENS ---
+void drawMenu(int selected, int battery);
 void drawTestingScreen(int progress);
-void drawComponent(int id, const char* name, const char* val, const char* extra, const char* pins);
-void drawErrorScreen(const char* message);
+void drawErrorScreen(const char* msg);
 
-// --- MENU & NAVIGATION ---
-void drawMenu(int index, int battery);
-void drawSettings(int index, bool flip, bool invert, bool bright);
-void drawCalibrationMenu(int index);
-void drawConfigMenu(int index, int startMode, bool sound);
+// Result Screen
+void drawComponent(int id, const char* name, const char* v1, const char* v2, const char* pins);
 
-// --- TOOL SCREENS ---
+// Tool Screens
 void drawDHT(float temp, int hum, int battery);
 void drawIR(const char* code, const char* protocol, int bits, int battery);
 void drawTempSensor(float current, float min, float max, int battery);
 void drawFreqCounter(long frequency, int battery);
-void drawFuncGen(long freq, int waveType, int duty, int battery, int editMode);
+void drawSettings(int idx, bool f, bool inv, bool b);
+
+// --- THE FIXED FUNCTION GENERATOR PROTOTYPE ---
+void drawFuncGen(long freq, int type, int duty, int battery, int mode);
 
 #endif

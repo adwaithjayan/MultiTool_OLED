@@ -1,106 +1,54 @@
+#include <Arduino.h>   // MUST be first to define uint16_t, etc.
 #include <Wire.h>
-#include <Adafruit_GFX.h>
-#include <Adafruit_SSD1306.h>
+
+// --- IRremote OPTIMIZATION ---
+// These MUST come after Arduino.h but BEFORE IRremote.hpp
+#define DECODE_NEC
+#define EXCLUDE_UNIVERSAL_PROTOCOLS
+#define EXCLUDE_EXOTIC_PROTOCOLS
+
+#include <IRremote.hpp> 
+#include <U8g2lib.h>
 #include "UI.h"
 
-// --- WIRING SETTINGS ---
-#define SCREEN_WIDTH 128
-#define SCREEN_HEIGHT 64
-#define OLED_RESET    -1 
-#define SCREEN_ADDRESS 0x3C 
-
-// Pins
 #define CLK_PIN 2
 #define DT_PIN  3
 #define SW_PIN  4
 #define BUZZER_PIN 6
+#define IR_RECEIVE_PIN 11
 
-// Objects
-Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+U8G2_SSD1306_128X64_NONAME_1_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
 
-// --- STATE DEFINITIONS ---
-enum DeviceState {
-  STATE_HOME, STATE_TESTING, STATE_RESULT, STATE_ERROR, 
-  STATE_MENU, STATE_DHT11, STATE_IR, STATE_TEMP, 
-  STATE_FREQ, STATE_FUNC_GEN, STATE_SETTINGS, 
-  STATE_CALIBRATION, STATE_CONFIG 
-};
-
+enum DeviceState : byte { STATE_HOME, STATE_TESTING, STATE_RESULT, STATE_ERROR, STATE_MENU, STATE_DHT11, STATE_IR, STATE_SETTINGS, STATE_TEMP, STATE_FREQ, STATE_FUNC_GEN };
 DeviceState currentState = STATE_HOME; 
+
+// Navigation and Button
 int menuIndex = 0;
-int lastMenuIndex = -1;
-float simulatedBattery = 59.0; 
-
-// --- SLEEP & SOUND ---
-unsigned long lastActivityTime = 0;
-const unsigned long SLEEP_TIMEOUT = 10000; // 10 Seconds
-bool isAsleep = false;
-bool configSound = true; // Default ON
-
-
-// --- SETTINGS ---
-bool settingFlip = false;
-bool settingInvert = false;
-bool settingHighBright = true;
-int settingsIndex = 0; 
-int configStartMode = 0; 
-int calibIndex = 0;      
-int configIndex = 0;     
-
-// --- TESTER DATA ---
-int detectedComponentID = -1; 
-unsigned long testStartTime = 0;
-const int TEST_DURATION = 1500; 
-
-// --- DUMMY DATA ---
-float minTempRec = 100.0; 
-float maxTempRec = -100.0;
-float dummyTemp = 24.5;
-int dummyHum = 65;
-
-// Inputs
 int lastClk = HIGH;
-unsigned long lastButtonPress = 0;
-unsigned long lastUpdate = 0; 
 unsigned long pressStartTime = 0;
-const int HOLD_TIME_REQ = 2000; 
+bool buttonActive = false;
+const int HOLD_TIME = 1000; 
 
-// --- HELPER FUNCTIONS ---
+// Tester Logic Variables
+unsigned long testStartTime = 0;
+int detectedComponentID = -1;
+const int TEST_DURATION = 1500;
 
-void playBeep(int duration) {
-  if (configSound) {
-    digitalWrite(BUZZER_PIN, HIGH);
-    delay(duration); 
-    digitalWrite(BUZZER_PIN, LOW);
-  }
-}
-void updateActivity() {
-  lastActivityTime = millis();
-}
+// Wave Gen Variables
+int genEditMode = 0; 
+long genFreq = 1000;
+int waveType = 0;    
+int dutyCycle = 50;
 
-void goToSleep() {
-  isAsleep = true;
-  display.ssd1306_command(SSD1306_DISPLAYOFF); 
-  if (configSound) {
-    // Descending chirp effect
-    playBeep(30); delay(30); playBeep(20); delay(20); playBeep(10);
-  }
-  digitalWrite(BUZZER_PIN, LOW); 
-}
+// IR Variables
+String irHexData = "0x0000";
+String irProtocol = "NONE";
+int irBits = 0;
 
-void wakeUp() {
-  isAsleep = false;
-  display.ssd1306_command(SSD1306_DISPLAYON); 
-  updateActivity();
-  if (configSound) {
-    digitalWrite(BUZZER_PIN, HIGH);
-    delay(50);
-    digitalWrite(BUZZER_PIN, LOW);
-    delay(50);
-    digitalWrite(BUZZER_PIN, HIGH);
-    delay(50);
-    digitalWrite(BUZZER_PIN, LOW);
-  }
+void playBeep(int d) {
+  digitalWrite(BUZZER_PIN, HIGH);
+  delay(d); 
+  digitalWrite(BUZZER_PIN, LOW);
 }
 
 void setup() {
@@ -108,263 +56,121 @@ void setup() {
   pinMode(DT_PIN, INPUT);
   pinMode(SW_PIN, INPUT_PULLUP);
   pinMode(BUZZER_PIN, OUTPUT);
-lastActivityTime = millis();
-  if(!display.begin(SSD1306_SWITCHCAPVCC, SCREEN_ADDRESS)) {
-    for(;;); 
-  }
   
-  drawBootScreen();
-  updateActivity();
-  currentState = STATE_HOME;
+  u8g2.begin();
+  IrReceiver.begin(IR_RECEIVE_PIN, ENABLE_LED_FEEDBACK);
+  drawBootScreen(); 
 }
 
 void loop() {
   int btnState = digitalRead(SW_PIN);
+  int currentClk = digitalRead(CLK_PIN);
+  int holdProgress = 0;
 
-  // 1. WAKE UP LOGIC
-  if (isAsleep) {
-    if (btnState == LOW) {
-      delay(50);
-      while(digitalRead(SW_PIN) == LOW);
-      wakeUp();
-    }
-    return;
-  }
-
-  // 2. AUTO SLEEP TIMER
-  if (millis() - lastActivityTime > SLEEP_TIMEOUT) {
-    goToSleep();
-    return;
-  }
-
-  // 3. GLOBAL BUTTON LOGIC (Home Screen)
-  int holdProgress = 0; 
-  if (currentState == STATE_HOME) {
-      if (btnState == LOW) {
-          updateActivity();
-          if (pressStartTime == 0) {
-              delay(20); 
-              if (digitalRead(SW_PIN) == LOW) pressStartTime = millis();
-          }
-          if (pressStartTime != 0) {
-              unsigned long duration = millis() - pressStartTime;
-              holdProgress = map(duration, 0, HOLD_TIME_REQ, 0, 100);
-              if (holdProgress > 100) holdProgress = 100;
-              if (duration > HOLD_TIME_REQ) {
-                  playBeep(100);
-                  currentState = STATE_MENU;
-                  lastMenuIndex = -1;
-                  pressStartTime = 0; 
-                  while(digitalRead(SW_PIN) == LOW); 
-                  return; 
-              }
-          }
-      } 
-      else if (btnState == HIGH && pressStartTime != 0) {
-          long duration = millis() - pressStartTime;
-          pressStartTime = 0; 
-          if (duration > 50 && duration < HOLD_TIME_REQ) {
-              playBeep(50);
-              currentState = STATE_TESTING;
-              testStartTime = millis();
-          }
-      }
-  }
-
-  // 4. STATE MACHINE
-  switch (currentState) {
+  // --- 1. BUTTON INPUT & STATE TRANSITIONS ---
+  if (btnState == LOW) {
+    if (!buttonActive) { pressStartTime = millis(); buttonActive = true; }
+    unsigned long dur = millis() - pressStartTime;
     
-    case STATE_HOME:
-      if (pressStartTime != 0 || millis() - lastUpdate > 500) { 
-        drawHomeScreen((int)simulatedBattery, holdProgress);
-        lastUpdate = millis();
+    if (currentState == STATE_HOME || currentState == STATE_FUNC_GEN) {
+      holdProgress = map(dur, 0, HOLD_TIME, 0, 100);
+      if (dur > HOLD_TIME) { 
+        playBeep(100); currentState = STATE_MENU;
+        buttonActive = false; pressStartTime = 0;
+        while(digitalRead(SW_PIN) == LOW); 
       }
-      break;
-
-    case STATE_TESTING:
-      {
-        unsigned long elapsed = millis() - testStartTime;
-        int progress = map(elapsed, 0, TEST_DURATION, 0, 100);
-        drawTestingScreen(progress > 100 ? 100 : progress);
-        if (elapsed > TEST_DURATION) {
-       
-            int randResult = random(0, 9); 
-            if (randResult > 8) {
-        // SAD BEEP: One long, low-pitch style sound (or just one long beep)
-        playBeep(400); 
-        currentState = STATE_ERROR; 
-    } else {
-        // HAPPY BEEP: Two quick chirps
-        playBeep(50); delay(50); playBeep(50);
-        detectedComponentID = randResult;
-        currentState = STATE_RESULT; 
     }
-            detectedComponentID = randResult;
-            currentState = (random(0,10) > 8) ? STATE_ERROR : STATE_RESULT;
-            testStartTime = millis();
+  } else if (buttonActive) { 
+    unsigned long dur = millis() - pressStartTime;
+    if (dur > 50) { 
+      if (currentState == STATE_HOME) {
+        playBeep(50); currentState = STATE_TESTING;
+        testStartTime = millis();
+      } else if (currentState == STATE_RESULT || currentState == STATE_ERROR) {
+        playBeep(30); currentState = STATE_HOME;
+      } else if (currentState == STATE_MENU) {
+        playBeep(50);
+        switch(menuIndex) {
+          case 0: currentState = STATE_HOME; break;
+          case 1: currentState = STATE_DHT11; break;
+          case 2: currentState = STATE_IR; break;
+          case 3: currentState = STATE_TEMP; break;
+          case 4: currentState = STATE_FREQ; break;
+          case 5: currentState = STATE_FUNC_GEN; genEditMode = 0; break;
+          case 6: currentState = STATE_SETTINGS; break;
         }
+      } else if (currentState == STATE_FUNC_GEN) {
+        playBeep(30);
+        genEditMode++; if (genEditMode > 2) genEditMode = 0;
+      } else {
+        currentState = STATE_MENU;
       }
-      break;
-
-    case STATE_RESULT:
-      if (millis() - lastUpdate > 100) {
-         if (detectedComponentID == 0)      drawComponent(0, "NPN BJT",    "hFE: 250",  "Vf: 0.68V", "1=E 2=B 3=C");
-         else if (detectedComponentID == 1) drawComponent(1, "PNP BJT",    "hFE: 180",  "Vf: 0.65V", "1=E 2=B 3=C");
-         else if (detectedComponentID == 2) drawComponent(2, "N-MOSFET",   "Vt: 3.0V",  "C: 1nF",    "1=G 2=D 3=S");
-         else if (detectedComponentID == 3) drawComponent(3, "P-MOSFET",   "Vt: 2.8V",  "C: 1nF",    "1=G 2=D 3=S");
-         else if (detectedComponentID == 4) drawComponent(4, "Resistor",   "220 Ohm",   "",          "1-3");
-         else if (detectedComponentID == 5) drawComponent(5, "Ceramic Cap","100 nF",    "",          "1-3");
-         else if (detectedComponentID == 6) drawComponent(6, "Elec. Cap",  "47 uF",     "ESR:0.5",   "1=+ 3=-");
-         else if (detectedComponentID == 7) drawComponent(7, "Diode",      "Vf: 0.6V",  "Ir:5uA",    "1-A 2-K");
-         else if (detectedComponentID == 8) drawComponent(8, "Inductor",   "10 mH",     "R: 2.1",    "1-2");
-         lastUpdate = millis();
-      }
-      if (digitalRead(SW_PIN) == LOW) {
-          playBeep(50); updateActivity();
-          delay(200); currentState = STATE_HOME;
-      }
-      break;
-
-    case STATE_ERROR:
-      drawErrorScreen("No Component!");
-      if (millis() - testStartTime > 2000) currentState = STATE_HOME;
-      break;
-
-    case STATE_MENU:
-      {
-          int newClk = digitalRead(CLK_PIN);
-          if (newClk != lastClk && newClk == LOW) {
-            updateActivity();
-            playBeep(5);
-            if (digitalRead(DT_PIN) != newClk) { menuIndex++; if(menuIndex > 6) menuIndex=0; }
-            else { menuIndex--; if(menuIndex < 0) menuIndex=6; }
-          }
-          lastClk = newClk;
-          if (menuIndex != lastMenuIndex) { drawMenu(menuIndex, (int)simulatedBattery); lastMenuIndex = menuIndex; }
-
-          if (digitalRead(SW_PIN) == LOW && millis() - lastButtonPress > 200) {
-            playBeep(50); updateActivity();
-            lastButtonPress = millis();
-            switch (menuIndex) {
-                case 0: currentState = STATE_HOME; break;
-                case 1: currentState = STATE_DHT11; break;
-                case 2: currentState = STATE_IR; break;
-                case 3: currentState = STATE_TEMP; break;
-                case 4: currentState = STATE_FREQ; break;
-                case 5: currentState = STATE_FUNC_GEN; break;
-                case 6: currentState = STATE_SETTINGS; break;
-            }
-            display.clearDisplay();
-          }
-      }
-      break;
-
-    case STATE_SETTINGS:
-      {
-        int newClk = digitalRead(CLK_PIN);
-        if (newClk != lastClk && newClk == LOW) {
-           updateActivity();
-           playBeep(5);
-           if (digitalRead(DT_PIN) != newClk) { settingsIndex++; if(settingsIndex > 5) settingsIndex = 0; }
-           else { settingsIndex--; if(settingsIndex < 0) settingsIndex = 5; }
-        }
-        lastClk = newClk;
-        if (digitalRead(SW_PIN) == LOW && millis() - lastButtonPress > 300) {
-            playBeep(50); updateActivity();
-            lastButtonPress = millis();
-            if (settingsIndex == 0) { settingFlip = !settingFlip; display.setRotation(settingFlip ? 2 : 0); }
-            else if (settingsIndex == 1) { settingInvert = !settingInvert; display.invertDisplay(settingInvert); }
-            else if (settingsIndex == 2) { settingHighBright = !settingHighBright; display.dim(!settingHighBright); }
-            else if (settingsIndex == 3) { currentState = STATE_CALIBRATION; calibIndex = 0; }
-            else if (settingsIndex == 4) { currentState = STATE_CONFIG; configIndex = 0; }
-            else if (settingsIndex == 5) { currentState = STATE_MENU; lastMenuIndex = -1; }
-        }
-        if (millis() - lastUpdate > 100) { drawSettings(settingsIndex, settingFlip, settingInvert, settingHighBright); lastUpdate = millis(); }
-      }
-      break;
-
-    case STATE_CALIBRATION:
-      {
-        int newClk = digitalRead(CLK_PIN);
-        if (newClk != lastClk && newClk == LOW) {
-          playBeep(5);
-           updateActivity();
-           if (digitalRead(DT_PIN) != newClk) { calibIndex++; if(calibIndex > 3) calibIndex = 0; }
-           else { calibIndex--; if(calibIndex < 0) calibIndex = 3; }
-        }
-        lastClk = newClk;
-        if (digitalRead(SW_PIN) == LOW && millis() - lastButtonPress > 300) {
-            playBeep(50); updateActivity();
-            lastButtonPress = millis();
-            if (calibIndex == 3) currentState = STATE_SETTINGS;
-            else { display.clearDisplay(); display.setCursor(10,30); display.print(F("Calibrating...")); display.display(); delay(1000); }
-        }
-        if (millis() - lastUpdate > 100) { drawCalibrationMenu(calibIndex); lastUpdate = millis(); }
-      }
-      break;
-
-    case STATE_CONFIG:
-      {
-        int newClk = digitalRead(CLK_PIN);
-        if (newClk != lastClk && newClk == LOW) {
-          playBeep(5);
-           updateActivity();
-           if (digitalRead(DT_PIN) != newClk) { configIndex++; if(configIndex > 2) configIndex = 0; }
-           else { configIndex--; if(configIndex < 0) configIndex = 2; }
-        }
-        lastClk = newClk;
-        if (digitalRead(SW_PIN) == LOW && millis() - lastButtonPress > 300) {
-            playBeep(50); updateActivity();
-            lastButtonPress = millis();
-            if (configIndex == 0) { configStartMode = !configStartMode; } 
-            else if (configIndex == 1) { configSound = !configSound; }    
-            else if (configIndex == 2) { currentState = STATE_SETTINGS; }
-        }
-        if (millis() - lastUpdate > 100) { drawConfigMenu(configIndex, configStartMode, configSound); lastUpdate = millis(); }
-      }
-      break;
-
-    case STATE_DHT11:
-    case STATE_IR:
-    case STATE_TEMP:
-    case STATE_FREQ:
-      if (digitalRead(SW_PIN) == LOW && millis() - lastButtonPress > 200) {
-          playBeep(50); updateActivity();
-          currentState = STATE_MENU; lastMenuIndex = -1;
-          lastButtonPress = millis();
-      }
-      if (currentState == STATE_DHT11) drawDHT(dummyTemp, dummyHum, (int)simulatedBattery);
-      else if (currentState == STATE_IR) drawIR("0xFFA25D", "NEC", 32, (int)simulatedBattery);
-      else if (currentState == STATE_TEMP) drawTempSensor(dummyTemp, minTempRec, maxTempRec, (int)simulatedBattery);
-      else if (currentState == STATE_FREQ) {
-           static long fCounter = 0;
-           fCounter += 100; if(fCounter>20000) fCounter=0;
-           drawFreqCounter(fCounter, (int)simulatedBattery);
-      }
-      break;
-
-    case STATE_FUNC_GEN:
-      {
-        static long genFreq = 1000; static int waveType = 0; static int editMode = 0; static int dutyCycle = 50;
-        if (digitalRead(SW_PIN) == LOW) {
-            playBeep(50); updateActivity();
-            unsigned long pressStart = millis();
-            while(digitalRead(SW_PIN) == LOW); 
-            if (millis() - pressStart > 600) { currentState = STATE_MENU; lastMenuIndex = -1; }
-            else { editMode++; if (editMode > 2) editMode = 0; }
-        }
-        int newClk = digitalRead(CLK_PIN);
-        if (newClk != lastClk && newClk == LOW) { 
-          playBeep(5);
-           updateActivity();
-           int direction = (digitalRead(DT_PIN) != newClk) ? 1 : -1;
-           if (editMode == 0) { genFreq += (direction * 100); if (genFreq < 1) genFreq = 1; } 
-           else if (editMode == 1) { waveType = (waveType + direction) % 3; if (waveType < 0) waveType = 2; }
-           else { dutyCycle = constrain(dutyCycle + (direction * 5), 0, 100); }
-        }
-        lastClk = newClk;
-        drawFuncGen(genFreq, waveType, dutyCycle, (int)simulatedBattery, editMode);
-      }
-      break;
+    }
+    buttonActive = false; pressStartTime = 0;
   }
+
+  // --- 2. ENCODER ROTATION ---
+  if (currentClk != lastClk && currentClk == LOW) {
+    int dir = (digitalRead(DT_PIN) != currentClk) ? 1 : -1;
+    if (currentState == STATE_MENU) {
+      menuIndex += dir;
+      if (menuIndex > 6) menuIndex = 0; if (menuIndex < 0) menuIndex = 6;
+      playBeep(5);
+    } 
+    else if (currentState == STATE_FUNC_GEN) {
+      playBeep(5);
+      if (genEditMode == 0) genFreq = constrain(genFreq + (dir * 100), 10, 20000);
+      else if (genEditMode == 1) { waveType = (waveType + dir) % 3; if (waveType < 0) waveType = 2; }
+      else if (genEditMode == 2) dutyCycle = constrain(dutyCycle + (dir * 5), 5, 95);
+    }
+  }
+  lastClk = currentClk;
+
+  // --- 3. IR SENSOR LOGIC ---
+  if (currentState == STATE_IR) {
+    if (IrReceiver.decode()) {
+        playBeep(20);
+        irHexData = "0x" + String(IrReceiver.decodedIRData.decodedRawData, HEX);
+        irHexData.toUpperCase();
+        irProtocol = String(IrReceiver.getProtocolString());
+        irBits = IrReceiver.decodedIRData.numberOfBits;
+        IrReceiver.resume(); 
+    }
+  }
+
+  // --- 4. TESTER LOGIC ---
+  if (currentState == STATE_TESTING) {
+    if (millis() - testStartTime > TEST_DURATION) {
+      detectedComponentID = random(0, 9); 
+      currentState = STATE_RESULT;
+      playBeep(60);
+    }
+  }
+
+  // --- 5. REFRESH DISPLAY ---
+  u8g2.firstPage();
+  do {
+    u8g2.setFont(u8g2_font_6x10_tr);
+    switch (currentState) {
+      case STATE_HOME:     drawHomeScreen(85, holdProgress); break;
+      case STATE_MENU:     drawMenu(menuIndex, 85); break;
+      case STATE_TESTING:  
+        {
+          int p = map(millis() - testStartTime, 0, TEST_DURATION, 0, 100);
+          drawTestingScreen(p > 100 ? 100 : p); 
+        }
+        break;
+      case STATE_RESULT:   drawComponent(detectedComponentID, "NPN BJT", "hFE: 250", "Vf: 0.6V", "1=E 2=B 3=C"); break;
+      case STATE_DHT11:    drawDHT(24.5, 65, 85); break;
+      case STATE_IR:       drawIR(irHexData.c_str(), irProtocol.c_str(), irBits, 85); break;
+      case STATE_TEMP:     drawTempSensor(24.5, 20.0, 30.0, 85); break;
+      case STATE_FREQ:     drawFreqCounter(1000, 85); break;
+      case STATE_FUNC_GEN: drawFuncGen(genFreq, waveType, dutyCycle, 85, genEditMode); break;
+      case STATE_SETTINGS: drawSettings(0, false, false, true); break;
+      case STATE_ERROR:    drawErrorScreen("No Component"); break;
+    }
+    if (currentState == STATE_FUNC_GEN && holdProgress > 0) {
+      u8g2.drawBox(0, 62, map(holdProgress, 0, 100, 0, 128), 2);
+    }
+  } while (u8g2.nextPage());
 }
